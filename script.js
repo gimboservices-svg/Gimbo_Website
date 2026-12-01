@@ -164,3 +164,200 @@
     if (count < target) { count++; if (el) el.textContent = count; }
     else clearInterval(inc);
   }, 180);
+
+  // ── Glowing Cursor Line Flow + Click Spark Burst ──
+  (function initCursorLineFlow() {
+    let canvas = document.getElementById('ultimate-magic-canvas');
+    if (!canvas) {
+      canvas = document.createElement('canvas');
+      canvas.id = 'ultimate-magic-canvas';
+      Object.assign(canvas.style, {
+        position: 'fixed',
+        top: '0',
+        left: '0',
+        width: '100vw',
+        height: '100vh',
+        pointerEvents: 'none',
+        zIndex: '999999',
+        mixBlendMode: 'screen',
+      });
+      document.body.appendChild(canvas);
+    }
+
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    let width = 0;
+    let height = 0;
+    const pointer = {
+      x: window.innerWidth / 2,
+      y: window.innerHeight / 2,
+      isActive: false,
+      isDown: false,
+    };
+
+    let hue = 200;
+    const config = {
+      pointsCount: 25,
+      spring: 0.45,
+      friction: 0.5,
+    };
+
+    const points = [];
+    const particles = [];
+
+    function resize() {
+      width = canvas.width = window.innerWidth;
+      height = canvas.height = window.innerHeight;
+    }
+    resize();
+    window.addEventListener('resize', resize);
+
+    for (let i = 0; i < config.pointsCount; i++) {
+      points.push({ x: pointer.x, y: pointer.y, vx: 0, vy: 0 });
+    }
+
+    function updatePointer(e) {
+      if ('touches' in e && e.touches.length > 0) {
+        pointer.x = e.touches[0].clientX;
+        pointer.y = e.touches[0].clientY;
+      } else if ('clientX' in e) {
+        pointer.x = e.clientX;
+        pointer.y = e.clientY;
+      }
+      pointer.isActive = true;
+    }
+
+    function onMouseLeave() {
+      pointer.isActive = false;
+    }
+
+    function onTouchEnd() {
+      pointer.isActive = false;
+      pointer.isDown = false;
+    }
+
+    function onPointerDown(e) {
+      updatePointer(e);
+      pointer.isDown = true;
+      for (let i = 0; i < 15; i++) {
+        particles.push({
+          x: pointer.x,
+          y: pointer.y,
+          vx: (Math.random() - 0.5) * 15,
+          vy: (Math.random() - 0.5) * 15,
+          life: 1,
+          color: `hsl(${hue + Math.random() * 50}, 100%, 60%)`,
+          size: Math.random() * 3 + 1,
+        });
+      }
+    }
+
+    function onPointerUp() {
+      pointer.isDown = false;
+    }
+
+    window.addEventListener('mousemove', updatePointer);
+    window.addEventListener('touchmove', updatePointer, { passive: true });
+    window.addEventListener('mouseleave', onMouseLeave);
+    window.addEventListener('touchend', onTouchEnd);
+    window.addEventListener('mousedown', onPointerDown);
+    window.addEventListener('touchstart', onPointerDown, { passive: true });
+    window.addEventListener('mouseup', onPointerUp);
+
+    function update() {
+      hue = (hue + 0.5) % 360;
+
+      if (pointer.isActive) {
+        points[0].x = pointer.x;
+        points[0].y = pointer.y;
+      }
+
+      for (let i = 1; i < config.pointsCount; i++) {
+        const prev = points[i - 1];
+        const curr = points[i];
+        const dx = prev.x - curr.x;
+        const dy = prev.y - curr.y;
+        curr.vx += dx * config.spring;
+        curr.vy += dy * config.spring;
+        curr.vx *= config.friction;
+        curr.vy *= config.friction;
+        curr.x += curr.vx;
+        curr.y += curr.vy;
+      }
+
+      for (let i = 0; i < particles.length; i++) {
+        particles[i].x += particles[i].vx;
+        particles[i].y += particles[i].vy;
+        particles[i].life -= 0.03;
+        particles[i].vy += 0.2;
+        if (particles[i].life <= 0) {
+          particles.splice(i, 1);
+          i--;
+        }
+      }
+    }
+
+    function draw() {
+      ctx.clearRect(0, 0, width, height);
+
+      if (pointer.isActive) {
+        ctx.beginPath();
+        const halo = ctx.createRadialGradient(pointer.x, pointer.y, 0, pointer.x, pointer.y, 100);
+        halo.addColorStop(0, `hsla(${hue}, 100%, 60%, 0.15)`);
+        halo.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        ctx.fillStyle = halo;
+        ctx.arc(pointer.x, pointer.y, 100, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      ctx.beginPath();
+      ctx.moveTo(points[0].x, points[0].y);
+      for (let i = 1; i < config.pointsCount - 1; i++) {
+        const midX = (points[i].x + points[i + 1].x) / 2;
+        const midY = (points[i].y + points[i + 1].y) / 2;
+        ctx.quadraticCurveTo(points[i].x, points[i].y, midX, midY);
+      }
+
+      let tailX = points[points.length - 1].x;
+      let tailY = points[points.length - 1].y;
+      if (Math.abs(points[0].x - tailX) < 1 && Math.abs(points[0].y - tailY) < 1) {
+        tailX += 1;
+        tailY += 1;
+      }
+
+      const strokeGrad = ctx.createLinearGradient(points[0].x, points[0].y, tailX, tailY);
+      strokeGrad.addColorStop(0, `hsl(${hue}, 100%, 60%)`);
+      strokeGrad.addColorStop(1, `hsl(${hue + 60}, 100%, 40%)`);
+
+      ctx.strokeStyle = strokeGrad;
+      ctx.lineWidth = 4;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.shadowBlur = 15;
+      ctx.shadowColor = `hsl(${hue}, 100%, 50%)`;
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+
+      for (let i = 0; i < particles.length; i++) {
+        ctx.fillStyle = particles[i].color;
+        ctx.globalAlpha = Math.max(0, particles[i].life);
+        ctx.beginPath();
+        ctx.arc(particles[i].x, particles[i].y, particles[i].size, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+    }
+
+    function loop() {
+      update();
+      draw();
+      requestAnimationFrame(loop);
+    }
+
+    loop();
+  })();
+
+
+
+
